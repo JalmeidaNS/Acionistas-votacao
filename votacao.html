@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Sistema de Votação Ponderada</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f4f6f9; margin: 0; padding: 20px; }
+    h2 { color: #333; }
+    .pagina { display: none; padding: 20px; background: #fff; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); margin-bottom: 20px; }
+    .ativa { display: block; }
+    input, button { margin: 10px 0; padding: 10px; border-radius: 5px; border: 1px solid #ccc; }
+    button { background: #007bff; color: #fff; border: none; cursor: pointer; }
+    button:hover { background: #0056b3; }
+    .resultado { margin-top: 20px; padding: 10px; background: #e9ecef; border-radius: 5px; }
+    .barra { height: 20px; background: #007bff; margin: 5px 0; border-radius: 5px; color: #fff; text-align: center; }
+  </style>
+</head>
+<body>
+
+  <!-- Etapa Login -->
+  <div id="login" class="pagina ativa">
+    <h2>Identificação</h2>
+    <form id="loginForm">
+      <label>Digite seu nome: <input type="text" id="nome"></label>
+      <button type="submit">Entrar</button>
+    </form>
+  </div>
+
+  <!-- Etapa Administrador -->
+  <div id="admin" class="pagina">
+    <h2>Administrador - Criar Votação</h2>
+    <p>Carregue a planilha de credores (CSV com colunas Credor e Ações):</p>
+    <input type="file" id="csvFile" accept=".csv">
+    <button onclick="carregarCSV()">Carregar Planilha</button>
+    <form id="adminForm">
+      <label>Pergunta: <input type="text" id="pergunta"></label><br>
+      <button type="submit">Salvar Votação</button>
+    </form>
+    <button onclick="resetarVotacao()">Resetar Votação</button>
+    <p>Após salvar, os acionistas entram com o nome e vão direto para a votação.</p>
+  </div>
+
+  <!-- Etapa Votação -->
+  <div id="vote" class="pagina">
+    <h2 id="perguntaTexto"></h2>
+    <div id="opcoesDiv"></div>
+    <button id="finalizar">Ver Parcial</button>
+    <div id="resultado" class="resultado"></div>
+  </div>
+
+<script>
+  let dados = {};
+  const admins = ["jeferson donizeti de almeida", "marcos brayn"];
+
+  function mostrar(pagina){
+    document.querySelectorAll(".pagina").forEach(div => div.classList.remove("ativa"));
+    document.getElementById(pagina).classList.add("ativa");
+  }
+
+  // LOGIN decide se é admin ou acionista
+  document.getElementById("loginForm").addEventListener("submit", function(e){
+    e.preventDefault();
+    const nome = document.getElementById("nome").value.trim().toLowerCase();
+    if(admins.includes(nome)){
+      mostrar("admin");
+    } else if(dados[nome]){
+      localStorage.setItem("usuario", nome);
+      localStorage.setItem("peso", dados[nome]);
+      mostrar("vote");
+      carregarVotacao();
+    } else {
+      alert("Nome não encontrado na planilha! (Administrador precisa carregar o CSV)");
+    }
+  });
+
+  // ADMIN carrega CSV
+  function carregarCSV(){
+    const file = document.getElementById("csvFile").files[0];
+    Papa.parse(file, {
+      header: true,
+      complete: function(results) {
+        dados = {}; // limpa antes
+        results.data.forEach(row => {
+          if(row.Credor && row.Ações){
+            const nome = row.Credor.trim().toLowerCase();
+            const valor = parseFloat(row.Ações.replace(/\./g,"").replace(",","."));
+            dados[nome] = valor;
+          }
+        });
+        alert("Planilha carregada com sucesso!");
+      }
+    });
+  }
+
+  // ADMIN cria votação
+  document.getElementById("adminForm").addEventListener("submit", function(e){
+    e.preventDefault();
+    localStorage.setItem("pergunta", document.getElementById("pergunta").value);
+    localStorage.setItem("opcoes", JSON.stringify(["Sim","Não"]));
+    alert("Pergunta salva! Agora os acionistas podem votar.");
+  });
+
+  // ADMIN resetar votação
+  function resetarVotacao(){
+    localStorage.removeItem("votos");
+    localStorage.removeItem("pergunta");
+    localStorage.removeItem("opcoes");
+    alert("Votação resetada! Você pode criar uma nova pergunta.");
+  }
+
+  // VOTAÇÃO
+  function carregarVotacao(){
+    document.getElementById("perguntaTexto").innerText = localStorage.getItem("pergunta");
+    const opcoes = JSON.parse(localStorage.getItem("opcoes"));
+    const div = document.getElementById("opcoesDiv");
+    div.innerHTML = "";
+    opcoes.forEach(op => {
+      const btn = document.createElement("button");
+      btn.innerText = op;
+      btn.onclick = () => {
+        let votos = JSON.parse(localStorage.getItem("votos") || "{}");
+        if(!votos[op]) votos[op] = 0;
+        votos[op] += parseFloat(localStorage.getItem("peso"));
+        localStorage.setItem("votos", JSON.stringify(votos));
+        alert("Voto registrado!");
+      };
+      div.appendChild(btn);
+    });
+  }
+
+  document.getElementById("finalizar").onclick = () => {
+    const votos = JSON.parse(localStorage.getItem("votos") || "{}");
+    let total = Object.values(votos).reduce((a,b)=>a+b,0);
+    let resultadoHTML = "<h3>Resultado Parcial</h3>";
+    for(let op in votos){
+      let perc = (votos[op]/total*100).toFixed(2);
+      resultadoHTML += `<div>${op}: ${votos[op].toFixed(2)} ações (${perc}%)</div>`;
+      resultadoHTML += `<div class="barra" style="width:${perc}%">${perc}%</div>`;
+    }
+    document.getElementById("resultado").innerHTML = resultadoHTML;
+  };
+</script>
+</body>
+</html>
