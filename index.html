@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Sistema de Votação</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; }
+    #admin, #login, #votacao, #resultado { margin-top: 20px; }
+    .hidden { display: none; }
+    .admin-controls { margin-top: 15px; padding: 10px; border: 1px solid #666; background: #f9f9f9; }
+  </style>
+</head>
+<body>
+  <h1>Sistema de Votação dos Acionistas</h1>
+
+  <!-- Área do administrador -->
+  <div id="admin">
+    <h2>Área do Administrador</h2>
+    <p>Somente administradores autorizados podem iniciar a votação.</p>
+    <label>Digite seu nome de administrador:</label><br>
+    <input type="text" id="adminNome" />
+    <button onclick="validarAdmin()">Entrar como Administrador</button>
+    <p id="adminMsg"></p>
+
+    <div id="adminConfig" class="hidden">
+      <h3>Configuração da Votação</h3>
+      <label>Digite a pergunta da votação:</label><br>
+      <input type="text" id="perguntaInput" size="60" /><br><br>
+      <label>Carregar arquivo CSV de acionistas:</label>
+      <input type="file" id="csvFile" accept=".csv" /><br><br>
+      <button onclick="iniciarVotacao()">Iniciar Votação</button>
+    </div>
+  </div>
+
+  <!-- Login dos acionistas -->
+  <div id="login" class="hidden">
+    <h2>Login</h2>
+    <label>Digite seu nome:</label>
+    <input type="text" id="nomeInput" />
+    <button onclick="fazerLogin()">Entrar</button>
+    <p id="loginMsg"></p>
+  </div>
+
+  <!-- Votação -->
+  <div id="votacao" class="hidden">
+    <h2>Votação</h2>
+    <p id="infoCredor"></p>
+    <p id="pergunta"></p>
+    <button onclick="registrarVoto('Sim')">Sim</button>
+    <button onclick="registrarVoto('Não')">Não</button>
+
+    <!-- Controles extras para administradores -->
+    <div id="adminControls" class="admin-controls hidden">
+      <h3>Controles do Administrador</h3>
+      <button onclick="encerrarVotacao()">Encerrar Votação</button>
+      <button onclick="novaPergunta()">Criar Nova Pergunta</button>
+      <button onclick="salvarBanco()">Salvar Banco em JSON</button>
+    </div>
+  </div>
+
+  <!-- Resultado -->
+  <div id="resultado" class="hidden">
+    <h2>Resultado Parcial</h2>
+    <p id="resumo"></p>
+  </div>
+
+  <script>
+    let dados = [];
+    let votos = {}; 
+    let usuarioAtual = null;
+    let pergunta = "";
+
+    // Banco de dados das votações
+    let banco = [];
+
+    // Lista de administradores autorizados
+    let admins = [
+      "marcos brayn",
+      "jeferson donizeti de almeida",
+      "cristiano bernardes vargas",
+      "edner ricardo pontes",
+      "antônio da silva"
+    ];
+
+    function validarAdmin() {
+      const nome = document.getElementById("adminNome").value.trim().toLowerCase();
+      if (admins.includes(nome)) {
+        document.getElementById("adminMsg").textContent = "";
+        document.getElementById("adminConfig").classList.remove("hidden");
+      } else {
+        document.getElementById("adminMsg").textContent = "Acesso negado. Somente administradores autorizados.";
+      }
+    }
+
+    function iniciarVotacao() {
+      pergunta = document.getElementById("perguntaInput").value.trim();
+      const file = document.getElementById("csvFile").files[0];
+      if (!pergunta || !file) {
+        alert("Digite a pergunta e carregue o CSV antes de iniciar.");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const text = e.target.result;
+        processCSV(text);
+      };
+      reader.readAsText(file);
+    }
+
+    function processCSV(csvText) {
+      const linhas = csvText.trim().split("\n");
+      dados = linhas.slice(1).map(linha => {
+        const partes = linha.split(",");
+        return { credor: partes[0].trim(), acoes: parseFloat(partes[1]) };
+      });
+      document.getElementById("admin").classList.add("hidden");
+      document.getElementById("login").classList.remove("hidden");
+    }
+
+    function fazerLogin() {
+      const nome = document.getElementById("nomeInput").value.trim();
+      const credor = dados.find(d => d.credor.toLowerCase() === nome.toLowerCase());
+      if (credor) {
+        usuarioAtual = credor;
+        document.getElementById("loginMsg").textContent = "";
+        document.getElementById("votacao").classList.remove("hidden");
+        document.getElementById("infoCredor").textContent = 
+          `Bem-vindo, ${credor.credor}. Você possui R$ ${credor.acoes.toFixed(2)} em ações.`;
+        document.getElementById("pergunta").textContent = pergunta;
+
+        if (admins.includes(nome.toLowerCase())) {
+          document.getElementById("adminControls").classList.remove("hidden");
+        } else {
+          document.getElementById("adminControls").classList.add("hidden");
+        }
+      } else {
+        document.getElementById("loginMsg").textContent = "Nome não encontrado no cadastro.";
+      }
+    }
+
+    function registrarVoto(opcao) {
+      if (!usuarioAtual) return;
+      votos[usuarioAtual.credor] = opcao;
+      usuarioAtual = null;
+      document.getElementById("votacao").classList.add("hidden");
+      atualizarResultado();
+    }
+
+    function atualizarResultado() {
+      let totalSim = 0, totalNao = 0, totalVotado = 0;
+      for (const [nome, voto] of Object.entries(votos)) {
+        const credor = dados.find(d => d.credor === nome);
+        if (credor) {
+          totalVotado += credor.acoes;
+          if (voto === "Sim") totalSim += credor.acoes;
+          else totalNao += credor.acoes;
+        }
+      }
+      const percSim = totalVotado ? (totalSim / totalVotado * 100).toFixed(2) : 0;
+      const percNao = totalVotado ? (totalNao / totalVotado * 100).toFixed(2) : 0;
+
+      document.getElementById("resultado").classList.remove("hidden");
+      document.getElementById("resumo").textContent =
+        `Sim: R$ ${totalSim.toFixed(2)} (${percSim}%) | ` +
+        `Não: R$ ${totalNao.toFixed(2)} (${percNao}%) | ` +
+        `Total votado: R$ ${totalVotado.toFixed(2)}`;
+
+      // Atualiza banco de dados
+      banco.push({
+        pergunta: pergunta,
+        resultado: {
+          sim: totalSim,
+          nao: totalNao,
+          total: totalVotado,
+          percSim: percSim,
+          percNao: percNao
+        },
+        votos: { ...votos },
+        data: new Date().toLocaleString()
+      });
+    }
+
+    function encerrarVotacao() {
+      alert("A votação foi encerrada pelo administrador.");
+      document.getElementById("login").classList.add("hidden");
+      document.getElementById("votacao").classList.add("hidden");
+    }
+
+    function novaPergunta() {
+      votos = {};
+      pergunta = "";
+      document.getElementById("resultado").classList.add("hidden");
+      document.getElementById("admin").classList.remove("hidden");
+      document.getElementById("adminConfig").classList.add("hidden");
+      document.getElementById("adminNome").value = "";
+      alert("Pronto para criar uma nova pergunta.");
+    }
+
+    function salvarBanco() {
+      const blob = new Blob([JSON.stringify(banco, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "banco_votacoes.json";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  </script>
+</body
